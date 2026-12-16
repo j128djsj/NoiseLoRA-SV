@@ -1,35 +1,26 @@
-<div align="center">
-  <img src="assets/noiselora-hero.svg" width="100%" alt="NoiseLoRA-SV — hierarchical noise-conditioned adaptation for robust speaker verification">
-</div>
-
-<div align="center">
-  <br>
-  <a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.html"><img src="https://img.shields.io/badge/INTERSPEECH_2026-ORAL-6d28d9?style=for-the-badge" alt="Interspeech 2026 Oral"></a>
-  <a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.pdf"><img src="https://img.shields.io/badge/PAPER-PDF-334155?style=for-the-badge" alt="Paper PDF"></a>
-  <a href="https://doi.org/10.21437/Interspeech.2026-64"><img src="https://img.shields.io/badge/DOI-10.21437%2FInterspeech.2026--64-0891B2?style=for-the-badge" alt="DOI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-0ea5e9?style=for-the-badge" alt="MIT License"></a>
-</div>
-
-<h1 align="center">NoiseLoRA-SV</h1>
+<h1 align="center">
+  <img src="assets/voiceprint.svg" width="60" height="60" alt=""><br>
+  NoiseLoRA-SV
+</h1>
 
 <p align="center">
-  <strong>Hierarchical Noise-Conditioned Adaptation with Embedding Distillation for Robust Speaker Verification</strong>
-</p>
-
-<p align="center">
-  Dai Gao<sup>*</sup> · Chen Jiang<sup>*</sup> · Sizhe Liu · Peng Zhang<br>
+  <strong>Hierarchical Noise-Conditioned Adaptation with Embedding Distillation for Robust Speaker Verification</strong><br>
+  Dai&nbsp;Gao<sup>*</sup> · Chen&nbsp;Jiang<sup>*</sup> · Sizhe&nbsp;Liu · Peng&nbsp;Zhang<br>
   <sub><sup>*</sup> Equal contribution</sub>
 </p>
 
-NoiseLoRA-SV is a dynamic, instance-adaptive framework for speaker verification in non-stationary noise. It reconstructs noise explicitly, extracts global and local noise representations, generates LoRA weights on the fly, and aligns noisy speaker embeddings with a frozen clean teacher.
+<p align="center">
+  <em><a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.html">Interspeech 2026</a> · Oral Presentation</em>
+</p>
 
-## Why NoiseLoRA-SV
+<p align="center">
+  <a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.pdf">Paper</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a> &nbsp;·&nbsp;
+  <a href="#citation">Citation</a>
+</p>
 
-- **Instance-adaptive LoRA** — adaptation weights are generated from the current utterance instead of remaining fixed after training.
-- **Hierarchical conditioning** — global noise context guides shallow layers; local time-varying features gate deeper layers frame by frame.
-- **Explicit noise modeling** — a CRN reconstructs the additive noise and supplies multi-scale representations through MS-NRH and MAGF.
-- **Clean-manifold distillation** — supervised masked InfoNCE pulls noisy embeddings toward clean teacher embeddings without collapsing speaker identity.
-- **Cross-backbone design** — the paper validates the method with ECAPA-TDNN, HuBERT Base, and WavLM Base+.
+NoiseLoRA-SV adapts a speaker encoder to the noise in each recording. It generates low-rank updates from the noise profile and adjusts them frame by frame as background sounds change.
 
 ## Architecture
 
@@ -37,7 +28,7 @@ NoiseLoRA-SV is a dynamic, instance-adaptive framework for speaker verification 
   <img src="assets/paper/architecture-overview.svg" width="100%" alt="NoiseLoRA-SV architecture from the paper">
 </p>
 
-The noisy utterance is processed by two coupled branches. A CRN reconstructs the noise and produces hierarchical noise features, while an ECAPA-TDNN speaker encoder receives dynamic Global and Hierarchical Noise-Conditioned LoRA updates. The frozen clean teacher and reconstruction decoder are used for training supervision; the adapted speaker branch produces the verification embedding.
+During training, a frozen teacher provides clean speaker embeddings and a decoder learns to reconstruct the noise. At inference, the noise encoder and adapted ECAPA-TDNN produce a single speaker embedding per utterance.
 
 ### Noise-aware adaptation modules
 

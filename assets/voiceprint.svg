@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80" fill="none">
+  <title>Speaker voiceprint</title>
+  <g stroke-width="6" stroke-linecap="round">
+    <path stroke="#16968e" d="M7 40A33 33 0 0 1 68 22M73 34v9"/>
+    <path stroke="#15b09a" d="M10 58c7-7 7-11 7-18a23 23 0 0 1 46 0q0 7 3 11"/>
+    <path stroke="#16968e" d="M18 65c8-8 9-16 9-25a13 13 0 0 1 26 0c0 8 3 15 8 20"/>
+    <path stroke="#14819b" d="M27 70c9-10 10-20 10-31M38 74q5-6 7-15l8 9"/>
+  </g>
+</svg>
