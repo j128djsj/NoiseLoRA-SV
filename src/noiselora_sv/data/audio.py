@@ -15,6 +15,8 @@ def resample_wav(wav, orig_sr, target_sr):
 
 def read_audio(path, sample_rate):
     wav, sr = sf.read(path)
+    if not wav.size or not np.isfinite(wav).all():
+        raise ValueError(f"Empty or non-finite audio: {path}")
     if wav.ndim > 1:
         wav = wav[:, 0]
     wav = wav.astype(np.float32)
@@ -32,5 +34,5 @@ def crop_or_pad(wav, length, random_crop=True, rng=None):
         wav = np.tile(wav, reps)
     if len(wav) > length:
         start = rng.randint(0, len(wav) - length + 1) if random_crop else 0
-        wav = wav[start:start + length]
+        wav = wav[start : start + length]
     return wav.astype(np.float32)

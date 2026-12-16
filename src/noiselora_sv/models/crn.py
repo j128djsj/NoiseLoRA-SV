@@ -11,7 +11,9 @@ class ConvBNPReLU2d(nn.Module):
     def __init__(self, in_channels, out_channels, stride=(1, 1)):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1, bias=False),
+            nn.Conv2d(
+                in_channels, out_channels, kernel_size=3, stride=stride, padding=1, bias=False
+            ),
             nn.BatchNorm2d(out_channels),
             nn.PReLU(out_channels),
         )
@@ -88,7 +90,9 @@ class CRNNoiseReconstructionNetwork(nn.Module):
         self.gru_out = nn.Linear(rnn_hidden, rnn_channels * f4)
         self.f4 = f4
         self.rnn_channels = int(rnn_channels)
-        self.D4_up = nn.ConvTranspose2d(rnn_channels, c3, kernel_size=(4, 3), stride=(2, 1), padding=(1, 1))
+        self.D4_up = nn.ConvTranspose2d(
+            rnn_channels, c3, kernel_size=(4, 3), stride=(2, 1), padding=(1, 1)
+        )
         self.D4 = nn.Sequential(ConvBNPReLU2d(c3 + c3, c3), ConvBNPReLU2d(c3, c2))
         self.D3_up = nn.ConvTranspose2d(c2, c2, kernel_size=(4, 3), stride=(2, 1), padding=(1, 1))
         self.D3 = nn.Sequential(ConvBNPReLU2d(c2 + c2, c2), ConvBNPReLU2d(c2, c1))
@@ -104,13 +108,15 @@ class CRNNoiseReconstructionNetwork(nn.Module):
             return x
         return F.interpolate(x, size=ref.shape[-2:], mode="bilinear", align_corners=False)
 
-    def forward(self, logmel):
+    def forward(self, logmel, *, reconstruct=True):
         x = logmel.unsqueeze(1)
         e1 = self.E1(x)
         e2 = self.E2(e1)
         e3 = self.E3(e2)
         e4 = self.E4(e3)
         z_global, z_local = self.msnrh(e2, e3, e4)
+        if not reconstruct:
+            return {"z_global": z_global, "z_local": z_local}
         r = self.R(e4)
         bsz, channels, freq, frames = r.shape
         # [B, C, F, T] -> [B, T, C*F] for the CRN recurrent bottleneck.

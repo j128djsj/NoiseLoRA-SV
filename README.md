@@ -4,9 +4,9 @@
 
 <div align="center">
   <br>
-  <a href="#publication-status"><img src="https://img.shields.io/badge/INTERSPEECH_2026-ACCEPTED-6d28d9?style=for-the-badge" alt="Accepted at Interspeech 2026"></a>
-  <a href="#publication-status"><img src="https://img.shields.io/badge/PRESENTATION-ORAL-f97316?style=for-the-badge" alt="Oral presentation"></a>
-  <a href="#publication-status"><img src="https://img.shields.io/badge/PAPER_LINK-COMING_SOON-334155?style=for-the-badge" alt="Paper link coming soon"></a>
+  <a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.html"><img src="https://img.shields.io/badge/INTERSPEECH_2026-ORAL-6d28d9?style=for-the-badge" alt="Interspeech 2026 Oral"></a>
+  <a href="https://www.isca-archive.org/interspeech_2026/gao26_interspeech.pdf"><img src="https://img.shields.io/badge/PAPER-PDF-334155?style=for-the-badge" alt="Paper PDF"></a>
+  <a href="https://doi.org/10.21437/Interspeech.2026-64"><img src="https://img.shields.io/badge/DOI-10.21437%2FInterspeech.2026--64-0891B2?style=for-the-badge" alt="DOI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-0ea5e9?style=for-the-badge" alt="MIT License"></a>
 </div>
 
@@ -20,9 +20,6 @@
   Dai Gao<sup>*</sup> · Chen Jiang<sup>*</sup> · Sizhe Liu · Peng Zhang<br>
   <sub><sup>*</sup> Equal contribution</sub>
 </p>
-
-> [!IMPORTANT]
-> **Publication status:** Accepted as an **Oral Presentation at Interspeech 2026**. The conference has not yet taken place, so the paper is not yet listed in the official online proceedings. The public paper link and final proceedings metadata will be added once they become available.
 
 NoiseLoRA-SV is a dynamic, instance-adaptive framework for speaker verification in non-stationary noise. It reconstructs noise explicitly, extracts global and local noise representations, generates LoRA weights on the fly, and aligns noisy speaker embeddings with a frozen clean teacher.
 
@@ -103,7 +100,6 @@ Install a PyTorch and torchaudio build that matches your operating system and co
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q
 ```
 
 On Windows, activate the environment with `.venv\Scripts\activate`.
@@ -112,12 +108,12 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 
 Datasets and pretrained checkpoints are not bundled. Follow [Data Preparation](docs/data_preparation.md) to prepare:
 
-- VoxCeleb1/2 speech and trial lists;
+- VoxCeleb1 speech and trial lists;
 - disjoint MUSAN train/test noise splits;
 - NonSpeech100 for out-of-domain evaluation;
 - a clean ECAPA-TDNN teacher checkpoint.
 
-Then set the corresponding paths in `configs/noiselora_ecapa.yaml`.
+Set the paths in `configs/noiselora_ecapa.yaml`. See the example [training list](lists/train_list.example.txt) and [verification trials](lists/trials.example.txt) for the expected column order.
 
 ### 3. Train
 
@@ -126,6 +122,13 @@ python main.py --config configs/noiselora_ecapa.yaml --mode train
 ```
 
 The paper configuration uses 16 kHz audio, 3-second crops, 80-bin log-Mel features, dynamic 0–20 dB MUSAN mixing, and a 192-dimensional speaker embedding.
+
+The default checkpoint is `outputs/checkpoints/last.pth`. To resume training with its optimizer and scheduler state, run
+
+```bash
+python main.py --config configs/noiselora_ecapa.yaml --mode train \
+  --resume outputs/checkpoints/last.pth
+```
 
 ### 4. Evaluate
 
@@ -157,7 +160,6 @@ If `--snr` is omitted, evaluation runs the configured SNR list automatically. Se
 | `src/noiselora_sv/utils/` | Configuration, checkpoints, metrics, summaries, and reproducibility helpers |
 | `configs/` | Baseline and NoiseLoRA-SV experiment configurations |
 | `docs/` | Data preparation and reproduction guidance |
-| `tests/` | Forward/backward, gradient, checkpoint, data, CLI, and evaluation tests |
 | `assets/paper/` | Selected architecture figures and experimental tables from the manuscript |
 
 ## Reproduction notes
@@ -168,21 +170,22 @@ If `--snr` is omitted, evaluation runs the configured SNR list automatically. Se
 - EER uses tied-score grouping, explicit endpoints, linear interpolation at crossings, and finite-score validation.
 - Results can vary slightly with dependency versions, hardware, seeds, and dataset preparation.
 
-## Tests
-
-```bash
-python -m pytest -q
-```
-
-The test suite covers forward/backward behavior, finite losses, teacher freezing, adapter and CRN gradients, baseline construction, noise mixing, supervised InfoNCE masking, checkpoint safety, and CLI validation.
-
 ## Acknowledgements
 
 The ECAPA-TDNN backbone is adapted from [TaoRuijie/ECAPA-TDNN](https://github.com/TaoRuijie/ECAPA-TDNN) under the MIT License. See [Third-Party Notices](THIRD_PARTY_NOTICES.md) and the preserved [upstream license](licenses/ECAPA-TDNN-MIT.txt).
 
-## Publication status
+## Citation
 
-NoiseLoRA-SV has been accepted for an **oral presentation at Interspeech 2026**. Because the conference has not yet taken place, there is currently no official proceedings page, DOI, or indexed online record to link. The repository will be updated when the proceedings are published.
+```bibtex
+@inproceedings{gao2026noiselora,
+  title     = {{NoiseLoRA-SV}: Hierarchical Noise-Conditioned Adaptation with Embedding Distillation for Robust Speaker Verification},
+  author    = {Gao, Dai and Jiang, Chen and Liu, Sizhe and Zhang, Peng},
+  booktitle = {Interspeech 2026},
+  pages     = {414--418},
+  year      = {2026},
+  doi       = {10.21437/Interspeech.2026-64}
+}
+```
 
 ## License
 

@@ -39,7 +39,7 @@ AGENTS.md
 docs/migration_plan.md
 
 # Datasets and local data
-data/
+/data/
 datasets-local/
 *.wav
 *.flac

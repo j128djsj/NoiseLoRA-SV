@@ -46,7 +46,9 @@ class VoxCelebTrainDataset(Dataset):
 
     def _load_items(self):
         raw = []
-        if self.train_list and os.path.isfile(self.train_list):
+        if self.train_list:
+            if not os.path.isfile(self.train_list):
+                raise FileNotFoundError(f"Training list not found: {self.train_list}")
             with open(self.train_list, "r", encoding="utf-8") as handle:
                 for line_no, line in enumerate(handle, start=1):
                     if not line.strip():
@@ -62,8 +64,9 @@ class VoxCelebTrainDataset(Dataset):
                 spk_dir = os.path.join(self.train_root, speaker)
                 if not os.path.isdir(spk_dir):
                     continue
-                for root, _, files in os.walk(spk_dir):
-                    for name in files:
+                for root, dirs, files in os.walk(os.path.abspath(spk_dir)):
+                    dirs.sort()
+                    for name in sorted(files):
                         if name.lower().endswith((".wav", ".flac")):
                             raw.append((os.path.join(root, name), speaker))
         labels = {spk: idx for idx, spk in enumerate(sorted({spk for _, spk in raw}))}
@@ -153,7 +156,9 @@ class VoxCelebTrialsDataset(Dataset):
             for line_no, line in enumerate(handle, start=1):
                 parts = line.strip().split()
                 if len(parts) != 3:
-                    raise ValueError(f"{self.trials_path}:{line_no}: trial lines must be <label> <path1> <path2>")
+                    raise ValueError(
+                        f"{self.trials_path}:{line_no}: trial lines must be <label> <path1> <path2>"
+                    )
                 try:
                     label = int(parts[0])
                 except ValueError as exc:
@@ -166,7 +171,9 @@ class VoxCelebTrialsDataset(Dataset):
                 for rel_path in (first, second):
                     full_path = os.path.join(self.test_root, rel_path)
                     if not os.path.isfile(full_path):
-                        raise FileNotFoundError(f"{self.trials_path}:{line_no}: trial audio not found: {full_path}")
+                        raise FileNotFoundError(
+                            f"{self.trials_path}:{line_no}: trial audio not found: {full_path}"
+                        )
                 trials.append((label, first, second))
                 paths.update([first, second])
         return trials, sorted(paths)
@@ -179,9 +186,11 @@ class VoxCelebTrialsDataset(Dataset):
         wav = read_audio(os.path.join(self.test_root, rel_path), self.sample_rate)
         rng = random.Random(stable_hash_int(rel_path) + self.seed)
         if self.condition == "seen":
-            wav, _, _, _ = self.seen_mixer.add(wav, rng=rng, snr_db=self.snr_db, noise_type=self.noise_type)
+            wav, _, _, _ = self.seen_mixer.add(
+                wav, rng=rng, snr_db=self.snr_db, noise_type=self.noise_type
+            )
         elif self.condition == "unseen":
             wav, _, _, _ = self.unseen_mixer.add(wav, rng=rng, snr_db=self.snr_db)
         if not np.isfinite(wav).all():
-            wav = np.zeros(self.sample_rate, dtype=np.float32)
+            raise ValueError(f"Non-finite evaluation audio: {rel_path}")
         return torch.from_numpy(wav.astype(np.float32)), rel_path

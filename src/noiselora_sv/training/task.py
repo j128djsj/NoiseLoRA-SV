@@ -4,10 +4,10 @@ from copy import deepcopy
 import numpy as np
 import torch
 
-from noiselora_sv.training.data import build_eval_loader, build_train_loader
-from noiselora_sv.training.logger import build_logger
 from noiselora_sv.losses import NoiseLoRASVLoss
 from noiselora_sv.models import build_model
+from noiselora_sv.training.data import build_eval_loader, build_train_loader
+from noiselora_sv.training.logger import build_logger
 from noiselora_sv.training.optimizer import build_optimizer
 from noiselora_sv.training.scheduler import build_scheduler
 from noiselora_sv.utils.checkpoint import (
@@ -20,7 +20,10 @@ from noiselora_sv.utils.checkpoint import (
 )
 from noiselora_sv.utils.config import validate_config
 from noiselora_sv.utils.metrics import compute_eer, cosine_score
-from noiselora_sv.utils.model_summary import format_parameter_summary, summarize_model_parameters
+from noiselora_sv.utils.model_summary import (
+    format_parameter_summary,
+    summarize_model_parameters,
+)
 from noiselora_sv.utils.seed import set_seed
 
 
@@ -46,14 +49,30 @@ class NoiseLoRASVTask:
         self._eval_checkpoint_loaded = False
         # Training owns loss and optimizer state; evaluation only owns inference state.
         if self.mode == "train":
+            if (
+                float(cfg.get("loss", {}).get("distill_weight", 1.0)) > 0
+                and getattr(self.model, "teacher", None) is None
+            ):
+                raise ValueError("Positive loss.distill_weight requires a teacher model")
             emb_dim = cfg.get("model", {}).get("embedding_dim", 192)
-            self.criterion = NoiseLoRASVLoss(cfg.get("loss", {}), embedding_dim=emb_dim).to(self.device)
+            self.criterion = NoiseLoRASVLoss(cfg.get("loss", {}), embedding_dim=emb_dim).to(
+                self.device
+            )
             self.optimizer = build_optimizer(self.model, self.criterion, cfg.get("optimizer", {}))
             self.scheduler = build_scheduler(self.optimizer, cfg.get("scheduler", {}))
-            self.use_amp = bool(cfg.get("training", {}).get("amp", False)) and self.device.type == "cuda"
+            self.use_amp = (
+                bool(cfg.get("training", {}).get("amp", False)) and self.device.type == "cuda"
+            )
             self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
             if resume:
-                state = load_training_checkpoint(resume, self.model, self.criterion, self.optimizer, self.scheduler, scaler=self.scaler)
+                state = load_training_checkpoint(
+                    resume,
+                    self.model,
+                    self.criterion,
+                    self.optimizer,
+                    self.scheduler,
+                    scaler=self.scaler,
+                )
                 self.start_epoch = int(state["epoch"])
             else:
                 self._load_training_initial_checkpoints()
@@ -80,12 +99,15 @@ class NoiseLoRASVTask:
         student_ckpt = paths.get("student_checkpoint", "")
         teacher_ckpt = paths.get("teacher_checkpoint", "")
         use_noiselora = bool(self.cfg.get("model", {}).get("use_noiselora", False))
-        distill_weight = float(self.cfg.get("loss", {}).get("distill_weight", 0.0))
-        if distill_weight > 0 and hasattr(self.model, "teacher") and self.model.teacher is not None and not teacher_ckpt:
-            raise RuntimeError("loss.distill_weight > 0 requires paths.teacher_checkpoint for a frozen clean teacher")
+        if self.criterion.distill_weight > 0 and not teacher_ckpt:
+            raise RuntimeError(
+                "loss.distill_weight > 0 requires paths.teacher_checkpoint for a frozen clean teacher"
+            )
         student_source = student_ckpt or teacher_ckpt
         if use_noiselora and not student_source:
-            raise RuntimeError("NoiseLoRA-SV training requires paths.student_checkpoint or paths.teacher_checkpoint")
+            raise RuntimeError(
+                "NoiseLoRA-SV training requires paths.student_checkpoint or paths.teacher_checkpoint"
+            )
         if student_source:
             source_name = "student_checkpoint" if student_ckpt else "teacher_checkpoint"
             # Start the student from a clean ECAPA checkpoint.
@@ -95,33 +117,40 @@ class NoiseLoRASVTask:
                 student_source,
                 prefixes=("student.", "encoder.", "speaker_encoder."),
                 label="student",
+                strict=True,
             )
         if teacher_ckpt and hasattr(self.model, "teacher") and self.model.teacher is not None:
             print(f"Initializing frozen teacher from teacher_checkpoint: {teacher_ckpt}")
             load_module_checkpoint(
                 self.model.teacher,
                 teacher_ckpt,
-                prefixes=("teacher.", "student.", "encoder.", "speaker_encoder."),
+                prefixes=("teacher.", "encoder.", "student.", "speaker_encoder."),
                 label="teacher",
+                strict=True,
             )
 
     def _load_eval_pretrained(self):
         if self.cfg.get("model", {}).get("use_noiselora", False):
-            raise RuntimeError("--pretrained-eval is only supported by the baseline ECAPA configuration")
+            raise RuntimeError(
+                "--pretrained-eval is only supported by the baseline ECAPA configuration"
+            )
         paths = self.cfg.get("paths", {})
         source = paths.get("student_checkpoint", "") or paths.get("teacher_checkpoint", "")
         if not source:
-            raise RuntimeError("--pretrained-eval requires paths.student_checkpoint or paths.teacher_checkpoint")
+            raise RuntimeError(
+                "--pretrained-eval requires paths.student_checkpoint or paths.teacher_checkpoint"
+            )
         print(f"Initializing evaluation encoder from pretrained checkpoint: {source}")
         load_module_checkpoint(
             self._encoder_target(),
             source,
             prefixes=("student.", "encoder.", "speaker_encoder."),
             label="eval_pretrained",
+            strict=True,
         )
 
     def _noise_target_logmel(self, batch):
-        if "noise_target" not in batch:
+        if self.criterion.noise_weight <= 0 or "noise_target" not in batch:
             return None
         with torch.no_grad():
             return self.model.frontend(batch["noise_target"].to(self.device), aug=False)
@@ -172,7 +201,9 @@ class NoiseLoRASVTask:
             total_loss += float(loss_pack["loss"].detach().cpu()) * bsz
             total_top1 += float(loss_pack["top1"].detach().cpu()) * bsz
             total_count += bsz
-        denom = max(total_count, 1)
+        if not total_count:
+            raise RuntimeError("Training loader returned no batches")
+        denom = total_count
         # Keep epoch metadata separate from scalar training statistics.
         return {"loss": total_loss / denom, "top1": total_top1 / denom}
 
@@ -193,7 +224,9 @@ class NoiseLoRASVTask:
             self._eval_checkpoint_loaded = True
         if not self._eval_checkpoint_loaded and not self.pretrained_eval:
             raise RuntimeError("Evaluation requires --checkpoint unless --pretrained-eval is set")
-        loader, dataset = build_eval_loader(self.cfg, condition=condition, snr=snr, noise_type=noise_type)
+        loader, dataset = build_eval_loader(
+            self.cfg, condition=condition, snr=snr, noise_type=noise_type
+        )
         self.model.eval()
         embeddings = {}
         for wav, rel_path in loader:

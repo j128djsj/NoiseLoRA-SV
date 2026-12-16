@@ -1,8 +1,7 @@
-torch
-torchaudio
+torch>=2.3
+torchaudio>=2.3
 numpy
 scipy
 soundfile
 PyYAML
 tqdm
-pytest

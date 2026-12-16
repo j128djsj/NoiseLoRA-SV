@@ -3,7 +3,6 @@ from copy import deepcopy
 
 import torch
 
-
 LEGACY_ECAPA_PREFIXES = (
     ("speaker_encoder.conv1.", "C.0."),
     ("speaker_encoder.bn1.", "C.2."),
@@ -41,7 +40,7 @@ def _state_dict_from_checkpoint(obj):
 def _clean_key(key):
     for prefix in ["module.", "model."]:
         if key.startswith(prefix):
-            key = key[len(prefix):]
+            key = key[len(prefix) :]
     return key
 
 
@@ -52,7 +51,7 @@ def remap_legacy_ecapa_key(key):
     # Map legacy ECAPA checkpoints into the current module names.
     for old, new in LEGACY_ECAPA_PREFIXES:
         if key.startswith(old):
-            key = new + key[len(old):]
+            key = new + key[len(old) :]
             break
     return key.replace(".se.se.", ".se.net.")
 
@@ -65,7 +64,7 @@ def _candidate_keys(key, prefixes):
     yield key
     for prefix in prefixes:
         if prefix and key.startswith(prefix):
-            yield key[len(prefix):]
+            yield key[len(prefix) :]
 
 
 def _format_report(label, report):
@@ -98,8 +97,16 @@ def _module_specs(required_prefixes=None, required_modules=None):
 def _module_coverage(target, filtered, modules):
     reports = {}
     for name, prefix in modules:
-        expected = {key: value for key, value in target.items() if key.startswith(prefix) and _countable_state_tensor(key, value)}
-        loaded = {key: value for key, value in filtered.items() if key in expected and _countable_state_tensor(key, value)}
+        expected = {
+            key: value
+            for key, value in target.items()
+            if key.startswith(prefix) and _countable_state_tensor(key, value)
+        }
+        loaded = {
+            key: value
+            for key, value in filtered.items()
+            if key in expected and _countable_state_tensor(key, value)
+        }
         expected_params = _state_param_count(expected)
         loaded_params = _state_param_count(loaded)
         coverage = 100.0 * loaded_params / max(expected_params, 1)
@@ -145,7 +152,9 @@ def _require_resume_state(obj, label, scheduler_required):
     if missing:
         raise RuntimeError(f"{label}: missing required training state: {', '.join(missing)}")
     if not scheduler_required and obj.get("scheduler") is not None:
-        raise RuntimeError(f"{label}: checkpoint contains scheduler state but current scheduler is disabled")
+        raise RuntimeError(
+            f"{label}: checkpoint contains scheduler state but current scheduler is disabled"
+        )
 
 
 def _load_criterion_state(criterion, state):
@@ -166,19 +175,29 @@ def sanitize_checkpoint_config(cfg):
     return {key: deepcopy(cfg[key]) for key in CHECKPOINT_CONFIG_SECTIONS if key in cfg}
 
 
-def load_module_checkpoint(module, path, prefixes=None, strict=False, map_location="cpu", label="checkpoint"):
+def load_module_checkpoint(
+    module, path, prefixes=None, strict=False, map_location="cpu", label="checkpoint"
+):
     if not path:
         raise ValueError(f"{label}: checkpoint path is empty")
     if not os.path.isfile(path):
         raise FileNotFoundError(f"{label}: checkpoint not found: {path}")
-    obj = torch.load(path, map_location=map_location)
+    obj = torch.load(path, map_location=map_location, weights_only=True)
     source = _state_dict_from_checkpoint(obj)
     if not isinstance(source, dict):
         raise TypeError(f"{label}: checkpoint does not contain a state dict")
     prefixes = tuple(prefixes or ())
     target = module.state_dict()
     filtered, used, ignored = {}, set(), set()
+    # A training checkpoint may contain both teacher and student. Select one
+    # namespace before stripping prefixes so state dict order cannot mix them.
+    selected = next(
+        (p for p in prefixes if any(_clean_key(k).startswith(p) for k in source)),
+        None,
+    )
     for key, value in source.items():
+        if selected and not _clean_key(key).startswith(selected):
+            continue
         if _clean_key(key).startswith(IGNORED_LEGACY_PREFIXES):
             ignored.add(key)
             continue
@@ -221,7 +240,7 @@ def load_full_model_checkpoint(
         raise ValueError(f"{label}: checkpoint path is empty")
     if not os.path.isfile(path):
         raise FileNotFoundError(f"{label}: checkpoint not found: {path}")
-    obj = torch.load(path, map_location=map_location)
+    obj = torch.load(path, map_location=map_location, weights_only=True)
     source = _state_dict_from_checkpoint(obj)
     if not isinstance(source, dict):
         raise TypeError(f"{label}: checkpoint does not contain a state dict")
@@ -239,7 +258,9 @@ def load_full_model_checkpoint(
     loaded_percent = float(100.0 * loaded_params / max(total_params, 1))
     modules = _module_specs(required_prefixes, required_modules)
     module_reports = _module_coverage(target, filtered, modules)
-    missing_required = [report["prefix"] for report in module_reports.values() if report["loaded_tensors"] == 0]
+    missing_required = [
+        report["prefix"] for report in module_reports.values() if report["loaded_tensors"] == 0
+    ]
     incomplete = [
         f"{name} {report['loaded_percent']:.2f}%"
         for name, report in module_reports.items()
@@ -269,13 +290,17 @@ def load_full_model_checkpoint(
     if incomplete:
         raise RuntimeError(f"{label}: incomplete required modules: {', '.join(incomplete)}")
     if loaded_percent < float(min_loaded_percent):
-        raise RuntimeError(f"{label}: loaded parameter coverage {loaded_percent:.2f}% is below {min_loaded_percent:.2f}%")
+        raise RuntimeError(
+            f"{label}: loaded parameter coverage {loaded_percent:.2f}% is below {min_loaded_percent:.2f}%"
+        )
     incompatible = model.load_state_dict(filtered, strict=strict)
     report["missing_keys"] = list(incompatible.missing_keys)
     return report
 
 
-def load_complete_baseline_checkpoint(model, path, strict=False, map_location="cpu", label="baseline_eval"):
+def load_complete_baseline_checkpoint(
+    model, path, strict=False, map_location="cpu", label="baseline_eval"
+):
     # Baseline --checkpoint is a full training checkpoint, not ECAPA pretraining.
     return load_full_model_checkpoint(
         model,
@@ -289,7 +314,17 @@ def load_complete_baseline_checkpoint(model, path, strict=False, map_location="c
     )
 
 
-def save_training_checkpoint(path, model, criterion, optimizer=None, scheduler=None, epoch=0, cfg=None, extra=None, scaler=None):
+def save_training_checkpoint(
+    path,
+    model,
+    criterion,
+    optimizer=None,
+    scheduler=None,
+    epoch=0,
+    cfg=None,
+    extra=None,
+    scaler=None,
+):
     _ensure_parent_dir(path)
     pack = {
         "epoch": int(epoch),
@@ -313,10 +348,12 @@ def save_training_checkpoint(path, model, criterion, optimizer=None, scheduler=N
     torch.save(pack, path)
 
 
-def load_training_checkpoint(path, model, criterion=None, optimizer=None, scheduler=None, map_location="cpu", scaler=None):
+def load_training_checkpoint(
+    path, model, criterion=None, optimizer=None, scheduler=None, map_location="cpu", scaler=None
+):
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Resume checkpoint not found: {path}")
-    obj = torch.load(path, map_location=map_location)
+    obj = torch.load(path, map_location=map_location, weights_only=True)
     if not isinstance(obj, dict) or "model" not in obj:
         raise RuntimeError("Resume checkpoint must contain a full 'model' state dict")
     # Require complete training state for safe resume.
@@ -337,5 +374,8 @@ def load_training_checkpoint(path, model, criterion=None, optimizer=None, schedu
         scheduler.load_state_dict(obj["scheduler"])
     if scaler is not None and obj.get("scaler") is not None:
         scaler.load_state_dict(obj["scaler"])
-    return {"epoch": int(obj.get("epoch", 0)), "model_report": report, "config": obj.get("config", {})}
-
+    return {
+        "epoch": int(obj.get("epoch", 0)),
+        "model_report": report,
+        "config": obj.get("config", {}),
+    }

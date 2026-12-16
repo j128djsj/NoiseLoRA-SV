@@ -1,6 +1,11 @@
+import torch
 from torch.utils.data import DataLoader
 
-from noiselora_sv.data import BalancedSpeakerSampler, VoxCelebTrainDataset, VoxCelebTrialsDataset
+from noiselora_sv.data import (
+    BalancedSpeakerSampler,
+    VoxCelebTrainDataset,
+    VoxCelebTrialsDataset,
+)
 
 
 def build_train_loader(cfg):
@@ -21,13 +26,17 @@ def build_train_loader(cfg):
     batch_size = int(train_cfg.get("batch_size", 300))
     samples_per_speaker = int(train_cfg.get("samples_per_speaker", 2))
     if len(dataset) == 0:
-        raise RuntimeError("No training samples found. Set paths.train_root or paths.train_list in the config.")
+        raise RuntimeError(
+            "No training samples found. Set paths.train_root or paths.train_list in the config."
+        )
+    if len(dataset.utt_per_spk) > int(cfg.get("loss", {}).get("n_classes", 1211)):
+        raise ValueError("loss.n_classes is smaller than the number of training speakers")
     sampler = BalancedSpeakerSampler(dataset, batch_size, samples_per_speaker)
     return DataLoader(
         dataset,
         batch_sampler=sampler,
         num_workers=int(train_cfg.get("num_workers", 4)),
-        pin_memory=True,
+        pin_memory=torch.cuda.is_available(),
     )
 
 
@@ -55,12 +64,14 @@ def build_eval_loader(cfg, condition="clean", snr=None, noise_type=None):
         raise ValueError("evaluation.batch_size must be 1 for variable-length utterances")
     dataset = build_eval_dataset(cfg, condition=condition, snr=snr, noise_type=noise_type)
     if len(dataset) == 0:
-        raise RuntimeError("No evaluation utterances found. Set paths.test_root and paths.trials in the config.")
+        raise RuntimeError(
+            "No evaluation utterances found. Set paths.test_root and paths.trials in the config."
+        )
     loader = DataLoader(
         dataset,
         batch_size=1,
         shuffle=False,
         num_workers=int(eval_cfg.get("num_workers", 2)),
-        pin_memory=True,
+        pin_memory=torch.cuda.is_available(),
     )
     return loader, dataset

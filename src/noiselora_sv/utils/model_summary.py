@@ -23,7 +23,11 @@ def _crn_excluding_msnrh(crn):
     if crn is None:
         return 0
     # Keep the CRN and MS-NRH counts non-overlapping.
-    return sum(_direct_parameter_count(module) for name, module in crn.named_modules() if not name.startswith("msnrh"))
+    return sum(
+        _direct_parameter_count(module)
+        for name, module in crn.named_modules()
+        if not name.startswith("msnrh")
+    )
 
 
 def summarize_model_parameters(model):
@@ -50,6 +54,4 @@ def format_parameter_summary(summary):
     lines = []
     for key, value in summary.items():
         lines.append(f"{key}: {value:,} ({value / 1_000_000:.2f}M)")
-    lines.append("paper_ecapa_reference: 14,730,000 (14.73M)")
-    lines.append("paper_noiselora_ecapa_reference: 24,190,000 (24.19M)")
     return "\n".join(lines)
